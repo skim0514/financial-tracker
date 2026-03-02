@@ -1,65 +1,211 @@
-import Image from "next/image";
+import { prisma } from "@/lib/prisma";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { SpendingChart } from "@/components/SpendingChart";
+import { TransactionTable } from "@/components/TransactionTable";
+import { startOfMonth, endOfMonth } from "date-fns";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
 
-export default function Home() {
+export const revalidate = 0;
+
+async function getDashboardData() {
+  const [accounts, recentTransactions] = await Promise.all([
+    prisma.account.findMany(),
+    prisma.transaction.findMany({
+      include: { account: { select: { name: true, mask: true } } },
+      orderBy: { date: "desc" },
+      take: 10,
+    }),
+  ]);
+
+  let totalAssets = 0;
+  let totalLiabilities = 0;
+  for (const account of accounts) {
+    if (account.type === "credit" || account.type === "loan") {
+      totalLiabilities += account.balance;
+    } else {
+      totalAssets += account.balance;
+    }
+  }
+
+  const now = new Date();
+  const monthStart = startOfMonth(now);
+  const monthEnd = endOfMonth(now);
+
+  const monthlyTransactions = await prisma.transaction.findMany({
+    where: {
+      date: { gte: monthStart, lte: monthEnd },
+      amount: { gt: 0 },
+      pending: false,
+    },
+  });
+
+  const categoryTotals: Record<string, number> = {};
+  for (const tx of monthlyTransactions) {
+    const cat = tx.category ?? "Uncategorized";
+    categoryTotals[cat] = (categoryTotals[cat] ?? 0) + tx.amount;
+  }
+
+  const spendingData = Object.entries(categoryTotals)
+    .map(([category, amount]) => ({
+      category,
+      amount: Math.round(amount * 100) / 100,
+    }))
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, 8);
+
+  const lastSnapshot = await prisma.netWorthSnapshot.findFirst({
+    orderBy: { date: "desc" },
+    skip: 1,
+  });
+
+  return {
+    totalAssets,
+    totalLiabilities,
+    netWorth: totalAssets - totalLiabilities,
+    recentTransactions,
+    spendingData,
+    lastNetWorth: lastSnapshot?.netWorth ?? null,
+    hasAccounts: accounts.length > 0,
+  };
+}
+
+export default async function DashboardPage() {
+  const data = await getDashboardData();
+
+  const netWorthChange =
+    data.lastNetWorth !== null ? data.netWorth - data.lastNetWorth : null;
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold">Dashboard</h1>
+
+      {!data.hasAccounts && (
+        <Card className="border-dashed">
+          <CardContent className="flex flex-col items-center justify-center py-12 gap-3">
+            <p className="text-muted-foreground text-center">
+              No accounts connected yet. Link your first bank account to get
+              started.
+            </p>
+            <Link href="/accounts">
+              <Button>Connect Account</Button>
+            </Link>
+          </CardContent>
+        </Card>
+      )}
+
+      {data.hasAccounts && (
+        <>
+          <div className="grid gap-4 md:grid-cols-3">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Net Worth</CardDescription>
+                <CardTitle className="text-3xl">
+                  $
+                  {data.netWorth.toLocaleString("en-US", {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {netWorthChange !== null && (
+                  <p
+                    className={`text-sm ${
+                      netWorthChange >= 0 ? "text-green-600" : "text-red-600"
+                    }`}
+                  >
+                    {netWorthChange >= 0 ? "+" : ""}$
+                    {netWorthChange.toLocaleString("en-US", {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}{" "}
+                    since last sync
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Total Assets</CardDescription>
+                <CardTitle className="text-3xl text-green-600">
+                  $
+                  {data.totalAssets.toLocaleString("en-US", {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground">
+                  Checking, savings &amp; investments
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Total Liabilities</CardDescription>
+                <CardTitle className="text-3xl text-red-600">
+                  $
+                  {data.totalLiabilities.toLocaleString("en-US", {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground">
+                  Credit cards &amp; loans
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid gap-6 md:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Spending This Month</CardTitle>
+                <CardDescription>By category</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <SpendingChart data={data.spendingData} />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <CardTitle>Recent Transactions</CardTitle>
+                    <CardDescription>Last 10 transactions</CardDescription>
+                  </div>
+                  <Link href="/transactions">
+                    <Button variant="ghost" size="sm">
+                      View all
+                    </Button>
+                  </Link>
+                </div>
+              </CardHeader>
+              <CardContent className="p-0">
+                <TransactionTable
+                  transactions={data.recentTransactions.map((tx) => ({
+                    ...tx,
+                    date: tx.date.toISOString(),
+                  }))}
+                />
+              </CardContent>
+            </Card>
+          </div>
+        </>
+      )}
     </div>
   );
 }
