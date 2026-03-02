@@ -1,36 +1,73 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Financial Tracker
 
-## Getting Started
+A personal finance web app that connects to your bank accounts via Plaid to track net worth and spending. Runs locally — your data never leaves your machine.
 
-First, run the development server:
+## Features
+
+- **Dashboard** — net worth, month-over-month change, spending by category, recent transactions
+- **Accounts** — link bank accounts via Plaid, view balances per account
+- **Transactions** — full history with search, filter by account/category/date range
+- **Net Worth** — line chart over time, assets vs. liabilities breakdown
+- **Auto sync** — balances and transactions refresh daily at 8 AM
+
+## Setup
+
+### 1. Clone the repo
+
+```bash
+git clone https://github.com/skim0514/financial-tracker
+cd financial-tracker
+```
+
+### 2. Install dependencies
+
+```bash
+npm install
+```
+
+### 3. Configure Plaid credentials
+
+```bash
+cp .env.local.example .env.local
+```
+
+Open `.env.local` and fill in your Plaid credentials:
+
+```
+PLAID_CLIENT_ID=your_client_id
+PLAID_SECRET=your_secret
+PLAID_ENV=development
+```
+
+Get your credentials from the [Plaid Dashboard](https://dashboard.plaid.com) under Team Settings → Keys.
+
+### 4. Set up the database
+
+```bash
+npx prisma migrate dev
+```
+
+### 5. Run the app
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Linking a bank account
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. Go to the **Accounts** page
+2. Click **Connect Account**
+3. Search for your bank and log in with your bank credentials
 
-## Learn More
+In sandbox mode (`PLAID_ENV=sandbox`), use test credentials: `user_good` / `pass_good`.
 
-To learn more about Next.js, take a look at the following resources:
+## Tech stack
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- [Next.js](https://nextjs.org) — full-stack framework
+- [Prisma](https://prisma.io) + SQLite — local database
+- [Plaid](https://plaid.com) — bank account linking
+- [Recharts](https://recharts.org) — charts
+- [shadcn/ui](https://ui.shadcn.com) — UI components
+- [Tailwind CSS](https://tailwindcss.com) — styling
